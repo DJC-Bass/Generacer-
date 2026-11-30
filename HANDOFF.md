@@ -22,8 +22,8 @@ Never seen in the user's editor.
 - **One asset per driver** (Create → Generacer → Portrait Character). `carNames` lists the Car
   Selection names it drives (GEORGE …). `fallback` marks the one shown for cars without art. George
   is the fallback for now, so ROGER and MELODY show George.
-- **Slots:** idle, blink (random every 1–3 s of grounded idle), airborne, limit break, drift left/right
-  transition + hold, and reactions (turbo 2 s, boulder 5 s, lightning 2 s, money 0.5 s; 0 = clip
+- **Slots:** idle transition + idle (transition added 2026-11-28), blink (random every 1–3 s of grounded idle), airborne, limit break transition + loop
+  (transition added 2026-11-28), drift left/right transition + hold, and reactions (turbo 2 s, boulder 5 s, lightning 2 s, money 0.5 s; 0 = clip
   length). An empty slot falls back (mostly to idle); an empty reaction is skipped.
 - **Framing:** every frame is drawn at one scale, where the Idle's first frame fills the inner square
   (× `size`). Each frame STANDS on the inner square's floor: its bottom-centre sits on the floor's
@@ -45,8 +45,24 @@ Never seen in the user's editor.
 dropped) > airborne (`IsAirborne`) > drifting hard > limit break > idle + blink.
 - **Drifting hard:** `IsDrifting` and |`SteerInput`| ≥ 0.9, released below 0.7. The direction is the
   STICK's, so a reverse drift leans the same way.
-- **The transition** plays once, then the hold loops. There's no exit transition; it returns straight
-  to idle.
+- **Transitions:** drift and limit break share `PlayTransitionThenHold`. The transition plays once,
+  then the hold loops. Leaving any of them goes back to idle through the Idle Transition (below).
+  - If something cuts in mid-transition, the transition restarts when its state returns. Once it has
+    finished, returning goes straight to the hold.
+  - With no hold clip, the transition plays once and holds its last frame. (Before 2026-11-28 a drift
+    transition with no hold played twice.)
+  - **Limit break:** the transition is queued when the barrier BREAKS. It plays the first time limit
+    break is actually shown, e.g. after a drift or a reaction. Staying past the barrier doesn't replay
+    it; dropping under and breaking it again does.
+  - **Idle transition (2026-11-28):** it plays once whenever the portrait comes back to idle from
+    something else on screen (a reaction, drift, airborne art, limit break), then the idle loops. The
+    HUD tracks `inIdle`; on re-entry it plays the transition only if the last clip shown wasn't the
+    idle itself.
+    - It doesn't play at the start, after a blink, or after an airborne with no art (that showed the
+      idle anyway).
+    - It restarts if something cuts in, except an art-less airborne, which drops it.
+    - Blinks wait for it to finish, and the blink count restarts from 0 after it.
+    - Shares `PlayingTransition` with the pairs above.
 
 **Hooks added**
 - `CarController`: `SteerInput`, `TurboActivated` (in `TryActivateTurbo`), and `LightningHit` /

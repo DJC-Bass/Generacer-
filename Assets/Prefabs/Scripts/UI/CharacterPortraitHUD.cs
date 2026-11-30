@@ -21,8 +21,8 @@ using UnityEngine.UI;
 ///  2. AIRBORNE while the car is genuinely in the air (CarController.IsAirborne, which already ignores crests).
 ///  3. DRIFTING HARD left/right: drifting with the stick at (nearly) full lock — the transition once,
 ///     then the hold loop for as long as the stick stays over.
-///  4. LIMIT BREAK while the car is past the speed barrier.
-///  5. IDLE, blinking at random.
+///  4. LIMIT BREAK while the car is past the speed barrier: its transition once per break, then its loop.
+///  5. IDLE, blinking at random. Coming back to it from any of the above plays the Idle Transition first.
 /// Steps 2–4 read the car, so they pause while the player is flying a Support Ship (the box itself stays
 /// up: it is the player, not the vehicle). Reactions still play then — credits still land, and the
 /// parked car can still be struck.
@@ -101,9 +101,15 @@ public class CharacterPortraitHUD : MonoBehaviour
     private bool restartClip;          // the next Play() starts its clip over even if it's the same clip
 
     private int driftDir;              // -1 left, +1 right, 0 not drifting hard
-    private bool driftInTransition;    // playing the transition (true) or the hold (false)
+    // Where a "transition once, then loop" pair is: Start = the transition is due (from frame one).
+    enum Phase { Start, Transition, Hold }
+    private Phase driftPhase;
+    private bool limitBreakOn;         // the car is past the speed barrier (and is being driven)
+    private Phase limitBreakPhase;
+    private bool inIdle;               // the last Step showed the idle state (idle, its transition or a blink)
+    private Phase idlePhase = Phase.Hold;   // Hold = the idle loop itself
 
-    private float idleTime;            // grounded-idle time since the last blink
+    private float idleTime;           // grounded-idle time since the last blink
     private float nextBlinkAt;
     private bool blinking;
     private float blinkTime;
@@ -184,6 +190,7 @@ public class CharacterPortraitHUD : MonoBehaviour
         boundCarGO = carGO;
         car = carGO != null ? carGO.GetComponent<CarController>() : null;
         driftDir = 0;
+        limitBreakOn = false;   // a fresh car breaking the barrier gets its transition
 
         if (car != null)
         {
@@ -237,6 +244,8 @@ public class CharacterPortraitHUD : MonoBehaviour
         reaction = ReactionKind.None;
         reactionTimer = 0f;
         driftDir = 0;
+        limitBreakOn = false;
+        idlePhase = Phase.Hold;
         blinking = false;
         idleTime = 0f;
         RollNextBlink();
@@ -305,6 +314,8 @@ public class CharacterPortraitHUD : MonoBehaviour
 
     void Step(float dt)
     {
+        bool wasIdle = inIdle;
+        inIdle = false;   // set again below only if this frame ends up in the idle state
         if (character == null) { ShowCharacter(false); return; }
 
         // 1. Reactions.
@@ -337,15 +348,27 @@ public class CharacterPortraitHUD : MonoBehaviour
         // 3. Drifting hard.
         if (driftDir != 0 && PlayDrift(dt)) { CancelBlink(); return; }
 
-        // 4. Limit break.
-        if (driving && character.limitBreak != null && CameraFollow.SpeedBarrierBrokenFor(car))
+        // 4. Limit break: its transition once per barrier break, then the loop.
+        UpdateLimitBreak(driving);
+        if (limitBreakOn &&
+            PlayTransitionThenHold(character.limitBreakTransition, character.limitBreak, ref limitBreakPhase, dt))
         {
             CancelBlink();
-            Play(character.limitBreak, true, dt);
             return;
         }
 
-        // 5. Idle, with a blink now and then.
+        // 5. Idle, with a blink now and then. Arriving back from another state plays the Idle Transition
+        //    first — but only if something else was really on screen: not at the start, and not after an
+        //    airborne with no art of its own (which showed the idle anyway).
+        inIdle = true;
+        if (!wasIdle)
+        {
+            idlePhase = playingClip != null && playingClip != character.idle ? Phase.Start : Phase.Hold;
+            if (idlePhase == Phase.Start && character.idleTransition != null)
+                idleTime = 0f;   // let the idle settle before the next blink
+        }
+        if (PlayingTransition(character.idleTransition, ref idlePhase, dt)) return;
+
         if (blinking)
         {
             blinkTime += dt;
@@ -392,11 +415,8 @@ public class CharacterPortraitHUD : MonoBehaviour
             // between release and full lock: keep whatever it was
         }
 
-        if (driftDir != 0 && driftDir != prev)
-        {
-            driftInTransition = true;   // a new lean (or a flick to the other side) starts with its transition
-            restartClip = true;
-        }
+        // A new lean (or a flick to the other side) starts with its transition.
+        if (driftDir != 0 && driftDir != prev) driftPhase = Phase.Start;
     }
 
     /// <summary>Plays the current drift lean. False when this character has no art for that side.</summary>
@@ -404,21 +424,54 @@ public class CharacterPortraitHUD : MonoBehaviour
     {
         AnimationClip transition = driftDir < 0 ? character.driftLeftTransition : character.driftRightTransition;
         AnimationClip hold = driftDir < 0 ? character.driftLeftHold : character.driftRightHold;
-        if (transition == null && hold == null) return false;
+        return PlayTransitionThenHold(transition, hold, ref driftPhase, dt);
+    }
 
-        if (driftInTransition)
-        {
-            if (transition != null && !(playingClip == transition && clipTime >= transition.length))
-            {
-                Play(transition, false, dt);
-                return true;
-            }
-            driftInTransition = false;
-            restartClip = true;
-        }
+    /// <summary>Tracks the speed barrier. Breaking it (false → true) queues the limit-break transition; it
+    /// plays the first time limit break is actually shown, so a barrier broken mid-drift or mid-reaction
+    /// still gets its transition once that finishes. Holding the barrier doesn't replay it; dropping back
+    /// under and breaking it again does.</summary>
+    void UpdateLimitBreak(bool driving)
+    {
+        bool broken = driving && CameraFollow.SpeedBarrierBrokenFor(car);
+        if (broken && !limitBreakOn) limitBreakPhase = Phase.Start;
+        limitBreakOn = broken;
+    }
+
+    /// <summary>Plays a "transition once, then loop the hold" pair (the drift leans, limit break).
+    /// Phase.Start begins the transition from its first frame; once it has played through, the hold loops.
+    /// No transition = straight to the hold; no hold = the transition's last frame holds. Something
+    /// cutting in mid-transition (a reaction, say) means the transition starts over when this pair comes
+    /// back; once it has finished, coming back goes straight to the hold. False when there's no art for
+    /// either.</summary>
+    bool PlayTransitionThenHold(AnimationClip transition, AnimationClip hold, ref Phase phase, float dt)
+    {
+        if (transition == null && hold == null) return false;
+        if (PlayingTransition(transition, ref phase, dt)) return true;
 
         if (hold != null) Play(hold, true, dt);
         else Play(transition, false, dt);   // no hold art: the transition's last frame holds
+        return true;
+    }
+
+    /// <summary>The transition half of a pair: Phase.Start starts <paramref name="transition"/> from its
+    /// first frame, and while it is still playing this shows it and returns true. Once it has played through
+    /// (or there is no transition) the phase moves on to Hold and this returns false, leaving the frame to
+    /// the caller's loop.</summary>
+    bool PlayingTransition(AnimationClip transition, ref Phase phase, float dt)
+    {
+        if (phase == Phase.Start)
+        {
+            phase = Phase.Transition;
+            if (transition != null) restartClip = true;   // from frame one, even if it's already on screen
+        }
+        if (phase != Phase.Transition) return false;
+
+        bool finished = transition == null
+                        || (!restartClip && playingClip == transition && clipTime >= transition.length);
+        if (finished) { phase = Phase.Hold; return false; }
+
+        Play(transition, false, dt);
         return true;
     }
 

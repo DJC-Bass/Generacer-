@@ -17,16 +17,18 @@ MonoBehaviour:
   fallback: 1
   size: 2
   offset: {x: 5, y: 0}
+  idleTransition: {fileID: 7400000, guid: 7d332ee37c243e34d9079c51fe1321ce, type: 2}
   idle: {fileID: 7400000, guid: 3b60212e530e3e74e9939446053e7adc, type: 2}
   blink: {fileID: 7400000, guid: 065b0e01edcd4ef4597dd93275fd69a4, type: 2}
   blinkIntervalMin: 1
   blinkIntervalMax: 3
   airborne: {fileID: 0}
-  limitBreak: {fileID: 0}
-  driftLeftTransition: {fileID: 0}
-  driftLeftHold: {fileID: 0}
-  driftRightTransition: {fileID: 0}
-  driftRightHold: {fileID: 0}
+  limitBreakTransition: {fileID: 7400000, guid: 35d90c22d8d189f498e5b63524da0334, type: 2}
+  limitBreak: {fileID: 7400000, guid: b49a8eb3143c92a47b423af03b3c1f1f, type: 2}
+  driftLeftTransition: {fileID: 7400000, guid: ad685bd67becd49478f57c058bfceb5d, type: 2}
+  driftLeftHold: {fileID: 7400000, guid: 9ef5828517b8d364ba132aee65c3ed00, type: 2}
+  driftRightTransition: {fileID: 7400000, guid: ad685bd67becd49478f57c058bfceb5d, type: 2}
+  driftRightHold: {fileID: 7400000, guid: 2c785a5f2cea3bc48a15c622442d46b3, type: 2}
   turbo:
     clip: {fileID: 0}
     duration: 2

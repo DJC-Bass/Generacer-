@@ -57,6 +57,11 @@ public class PortraitCharacter : ScriptableObject
     public Vector2 offset = Vector2.zero;
 
     [Header("Grounded idle")]
+    [Tooltip("Plays once on the way back into the Idle loop from anything else on screen (a drift, a " +
+             "reaction, landing, leaving limit break), then Idle takes over. Not played at the start or " +
+             "after a blink. Empty = straight back to Idle.")]
+    public AnimationClip idleTransition;
+
     [Tooltip("Looping idle while driving on the ground. A single-frame clip is fine.")]
     public AnimationClip idle;
 
@@ -69,11 +74,17 @@ public class PortraitCharacter : ScriptableObject
     [Tooltip("Longest gap between blinks. The default 1–3 s averages one blink every 2 s.")]
     public float blinkIntervalMax = 3f;
 
-    [Header("Other idles (loop while the state lasts; empty = grounded idle)")]
-    [Tooltip("Loops while the car is airborne.")]
+    [Header("Airborne")]
+    [Tooltip("Loops while the car is airborne. Empty = the grounded idle (without blinks).")]
     public AnimationClip airborne;
 
-    [Tooltip("Replaces the idle while the car is past the speed barrier.")]
+    [Header("Limit break (past the speed barrier)")]
+    [Tooltip("Plays once as the car breaks the speed barrier, then Limit Break takes over. Plays again only " +
+             "after the car drops back under the barrier and breaks it again. Empty = straight to Limit Break.")]
+    public AnimationClip limitBreakTransition;
+
+    [Tooltip("Loops in place of the idle while the car stays past the speed barrier. Empty = the transition's " +
+             "last frame holds (and with no transition either, the grounded idle).")]
     public AnimationClip limitBreak;
 
     [Header("Drifting hard (stick fully over while drifting)")]
