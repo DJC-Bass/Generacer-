@@ -22,9 +22,18 @@ Never seen in the user's editor.
 - **One asset per driver** (Create → Generacer → Portrait Character). `carNames` lists the Car
   Selection names it drives (GEORGE …). `fallback` marks the one shown for cars without art. George
   is the fallback for now, so ROGER and MELODY show George.
-- **Slots:** idle transition + idle (transition added 2026-11-28), blink (random every 1–3 s of grounded idle), airborne, limit break transition + loop
-  (transition added 2026-11-28), drift left/right transition + hold, and reactions (turbo 2 s, boulder 5 s, lightning 2 s, money 0.5 s; 0 = clip
-  length). An empty slot falls back (mostly to idle); an empty reaction is skipped.
+- **Slots**, grouped by tier in the Inspector since 2026-12-03 (field order only; serialization is by
+  name, so assets are unaffected):
+  - Tier 1 (idle): idle transition + idle (transition added 2026-11-28) + blink (random every 1–3 s of
+    grounded idle); airborne start + loop + end (start/end added 2026-11-30)
+  - Tier 2 (input): drift left/right transition + hold; turbo transition + loop + end (2026-12-01;
+    replaced the single 2 s turbo reaction); LRA transition + loop + end (2026-12-03, both the default
+    and Premium tiers); jump one-shot (2026-12-03, 0 = clip length)
+  - Tier 3 (environmental): limit break transition + loop (transition added 2026-11-28); boulder hit
+    start + loop + end (2026-11-30; replaced the single 5 s boulder reaction); one-shots lightning 2 s,
+    drone hit (2026-12-03, 0 = clip length), money 0.5 s
+
+  An empty slot falls back (mostly to idle); an empty reaction is skipped.
 - **Framing:** every frame is drawn at one scale, where the Idle's first frame fills the inner square
   (× `size`). Each frame STANDS on the inner square's floor: its bottom-centre sits on the floor's
   bottom-centre, so a bigger `size` grows up and out but never down. `offset` nudges it. Sprite pivots
@@ -41,19 +50,103 @@ Never seen in the user's editor.
   UI Image. Clips keyed on a UI Image drive it directly.
 - The two auto-generated controllers in `Assets/Animations/George/` are unused (safe to delete).
 
-**State priority:** reaction (boulder > lightning > turbo > money; a lower one arriving mid-reaction is
-dropped) > airborne (`IsAirborne`) > drifting hard > limit break > idle + blink.
-- **Drifting hard:** `IsDrifting` and |`SteerInput`| ≥ 0.9, released below 0.7. The direction is the
-  STICK's, so a reverse drift leans the same way.
-- **Transitions:** drift and limit break share `PlayTransitionThenHold`. The transition plays once,
+**Priority: TIERS (the user's design, 2026-12-03; replaced a fixed 8-level order).** A higher tier
+always covers a lower one; within a tier the NEWEST animation to start covers the others. So an
+animation is only cut by its own tier or one above.
+- Tier 3, environmental: limit break, boulder hit, lightning, drone hit, money.
+- Tier 2, input: drifting hard, turbo, LRA, jump.
+- Tier 1, idle: airborne (start/loop/end), grounded idle (+ idle transition, blink).
+
+How it's done (`Step`): every non-idle thing that is going is a `Layer` candidate (Reaction, Boulder,
+LimitBreak, Lra, Turbo, Drift) with a stamp from `stampCounter`, taken when it starts. They're sorted by
+(tier, stamp) each frame and the first one that has something to show takes the frame; if none does,
+tier 1 runs. `shownTier` remembers the tier on screen.
+- **"Cut" depends on the kind.** A one-shot (one `reaction` slot: jump, lightning, drone, money) that
+  something else covers is dropped for good, and a one-shot whose tier is below `shownTier` when it fires
+  is skipped (only the jump can be). Anything that lasts (the three sequences, a drift lean, limit
+  break) carries on underneath and comes back once uncovered if it's still going. This keeps the user's
+  earlier boulder rule ("interrupted by lightning or money, it picks up where it left off").
+- Drifting hard counts only on the ground (`UpdateDriftDir(driving && !airborne)`): `IsDrifting` is
+  just brake + trigger held, true in the air too. The old order hid this under Airborne.
+- Behaviour changes from the old order, all checked headless: limit break now covers airborne, drift,
+  turbo, LRA and jump (a jump during it is skipped), and a barrier break cuts lightning, drone hits and
+  money (the boulder pauses under it). Money now cuts lightning and drone hits. A turbo, LRA or drift
+  started mid-jump cuts the jump. A drift started mid-turbo or mid-LRA covers it (they resume after).
+  A boulder hit no longer cancels the turbo, and a turbo fired during one now shows after it. A drift
+  on landing cuts the Airborne End.
+
+- **Sequences (Start > Loop > End):** the boulder hit, the LRA and the turbo share `PlaySequence` and a
+  small `Sequence` class (part + own clock).
+  - The Loop runs while a condition holds; a part with no clip is skipped (no Loop gives Start → End).
+  - Each keeps its own clock, which only advances on frames the sequence is shown (`NewFrame` /
+    `advance`). So anything covering one pauses it, and it resumes on the exact frame it left (`PlayAt`).
+  - If the condition ended while it was covered, it goes on to End when it comes back.
+- **Boulder hit (2026-11-30):** the Loop runs while `CameraFollow.BoulderHoldActiveFor(car)` (the
+  camera's Boulder Hit Hold: an airborne hit, until `boulderHitHoldDuration` runs out or the car lands on
+  real ground).
+  - A ground hit never holds the camera, so it goes Start → End.
+  - Every hit restarts it from Start as the newest tier-3 animation.
+- **Turbo (2026-12-01):** Turbo Transition, then Turbo Loop while `car.IsTurboActive` (any turbo
+  length), then Turbo End once it runs out.
+  - Every `TurboActivated` restarts it from the Transition, including mid-End.
+  - A turbo fired while tier 3 is on screen starts underneath and shows from T0 once uncovered.
+- **LRA (2026-12-03):** the L + R + A hold-to-abort in `LraAbortController`, either tier. Each hold
+  (`HoldStarted`) restarts it from the Transition. The Loop runs while `LraAbortController.HoldActive`
+  (the bar is filling). Letting go early, or a menu opening, ends the hold: End plays.
+  - When the bar fills (`HoldCompleted`), the sequence just stops: no End, since the player is leaving.
+  - The End only ever means "let go early", so with no Loop clip the Transition's last frame holds
+    until release (`PlaySequence`'s `endWaitsForRelease`). With only an End clip, nothing shows during
+    the hold and the End plays on release.
+  - Tier 2, so tier 3 and newer tier-2 animations cover it and it resumes where it was. A hold
+    started under tier 3 waits underneath and shows from the Transition afterwards. If the player
+    lets go while it's covered, the End plays when it comes back.
+  - The game suppresses jumping during the combo, so a jump can't normally cut into it.
+  - Tested headless with the real `LraAbortController` (fake gamepad stub), including the Premium tier.
+- **Jump (2026-12-03):** a one-shot on `CarController.OnJumped`, which fires for every successful jump:
+  a free hop off the ground or a midair jump that spends a Jet.
+  - Tier 2: a second jump restarts it; any tier-3 animation, or a newer turbo, LRA or drift, cuts it
+    (it's dropped). A jump while tier 3 is on screen is skipped. It covers a turbo, LRA or drift,
+    which then resume.
+  - **It stands in for Airborne Start.** When accepted, it sets `airbornePhase = Hold` and opens
+    `jumpTakeoffWindow` (`car.airAbilitiesGracePeriod` + 0.3 s). The takeoff it causes then skips
+    the Start.
+  - Inside that window the car counts as airborne as soon as `AirborneTime > 0`. Without that, a jump
+    animation shorter than the 0.4 s air grace would flash the ground pose (and Idle Transition) before
+    the airborne loop.
+  - A dropped jump (or no Jump clip) leaves takeoffs as normal: the Airborne Start plays after the grace.
+- **Drone hit (2026-12-03):** a one-shot on `CarController.DroneHit`, raised by `DroneProjectile` only
+  where a hit is actually applied (the pop-up): `HitPlayer` on the host / solo, and
+  `ApplyRemoteHitToLocalPlayer` on a multiplayer client. Both run after the existing
+  `PlayerInvulnerable` (2 s anti-stunlock window) and `ShieldAbility.LocalShieldUp` checks, and a
+  Shield-layer collider hit never reaches them, so blocked and immune shots never fire it.
+  - Not fired for the hub Drone-ending game-over hit (the run ends instead), nor for hits on a Support
+    Ship or from a `SupportShipLaser`.
+  - Tier 3 like lightning. The pop-up's takeoff plays Airborne Start after it, as after lightning.
+  - Tested headless with the real `DroneProjectile` through PhysX: shot lands → 1 event; a shot inside
+    the window, into the Shield collider, or past it with the shield up → none; the same for the
+    client path.
+- **Drifting hard:** `IsDrifting` and |`SteerInput`| ≥ 0.9, released below 0.7, on the ground only.
+  The direction is the STICK's, so a reverse drift leans the same way. A new lean (or a flick to the
+  other side) is a new start, so it covers whatever tier-2 animation was showing.
+- **Airborne (start/end 2026-11-30):** Airborne Start + loop run through `PlayTransitionThenHold`, like
+  drift. The start is queued on takeoff (`inAir` rising edge, checked at the top of every Step since
+  2026-12-03, even under a reaction), so it plays after a reaction if the car is still up, and restarts
+  if interrupted mid-way.
+  - On touchdown, Airborne End plays once (`PlayLanding`, tier 1, so a hard drift or limit break cuts
+    it), but only if the airborne art was on screen the frame before. A landing hidden under a higher
+    tier gets no End.
+  - Anything cutting into the End drops it.
+  - No End when the airborne state ends because the player started piloting, or after a respawn
+    (`BindCar` clears the flags).
+  - With no start and no loop, the air still shows the plain idle, and no End plays.
+- **Transitions:** airborne, drift and limit break share `PlayTransitionThenHold`. The transition plays once,
   then the hold loops. Leaving any of them goes back to idle through the Idle Transition (below).
   - If something cuts in mid-transition, the transition restarts when its state returns. Once it has
     finished, returning goes straight to the hold.
   - With no hold clip, the transition plays once and holds its last frame. (Before 2026-11-28 a drift
     transition with no hold played twice.)
-  - **Limit break:** the transition is queued when the barrier BREAKS. It plays the first time limit
-    break is actually shown, e.g. after a drift or a reaction. Staying past the barrier doesn't replay
-    it; dropping under and breaking it again does.
+  - **Limit break:** breaking the barrier makes it the newest tier-3 animation and starts its
+    transition. Staying past the barrier doesn't replay it; dropping under and breaking it again does.
   - **Idle transition (2026-11-28):** it plays once whenever the portrait comes back to idle from
     something else on screen (a reaction, drift, airborne art, limit break), then the idle loops. The
     HUD tracks `inIdle`; on re-entry it plays the transition only if the last clip shown wasn't the
@@ -68,17 +161,20 @@ dropped) > airborne (`IsAirborne`) > drifting hard > limit break > idle + blink.
 - `CarController`: `SteerInput`, `TurboActivated` (in `TryActivateTurbo`), and `LightningHit` /
   `NotifyLightningHit()`, called by `LightningHitDetector.OnPlayerHit`. Lightning runs on every machine
   and only hits the Player-tagged car, so the reaction fires on the victim's own machine.
+- `CarController.DroneHit` / `NotifyDroneHit()`: see Drone hit above.
+- `LraAbortController`: `IsHolding`, static `HoldActive`, and static events `HoldStarted` (the combo
+  starts a hold) and `HoldCompleted` (the bar filled, just before the abort runs).
 - `PlayerInventory.CreditsEarned(int)`: fires on a positive `AddCredits` only.
 - `CameraFollow.SpeedBarrierBrokenFor(car)`: the barrier state from the camera that owns the active
   AudioListener (the same moment the FOV kick and stingers fire). It goes stale after 2 frames.
+- `CameraFollow.BoulderHoldActiveFor(car)`: `holdTimer > 0`, from the same listener camera
+  (`PublishBoulderHitHold`, run in LateUpdate). The HUD's order is 1000, so it reads the current frame.
 
 **Not done / next**
 - Play-test in the editor: box placement, George's size, blink feel, team colours in a real match.
 - Art for drift, airborne, limit break and the reactions: drop the clips into George's slots. ROGER
   and MELODY need their own assets.
 - Support Ship pilot animations (shooting, taking damage) were deferred by the user.
-- Drone projectile and piss-ball pop-ups (`DroneProjectile.cs`) don't trigger a reaction; add one if
-  the user wants.
 
 ## SESSION LOG 2026-09-23 → 2026-11-25 (everything built since this file was last updated)
 

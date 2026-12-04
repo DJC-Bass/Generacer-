@@ -60,6 +60,20 @@ public class LraAbortController : MonoBehaviour
     [Tooltip("Fill colour while an LRA Premium is held — GREEN, the safe abort that keeps everything.")]
     public Color barFillColorPremium = new Color(0.18f, 0.9f, 0.32f, 0.95f);
 
+    /// <summary>True while the L + R + A combo is being held toward an abort: the bar is up and filling.</summary>
+    public bool IsHolding { get; private set; }
+
+    /// <summary>True while the local player's LRA bar is filling (either tier). The driver portrait's LRA
+    /// loop runs on it.</summary>
+    public static bool HoldActive => Instance != null && Instance.IsHolding;
+
+    /// <summary>Fired when a hold starts (the bar appears), Premium or not.</summary>
+    public static event System.Action HoldStarted;
+
+    /// <summary>Fired when a hold fills the bar and the abort goes through. Letting go early fires nothing:
+    /// <see cref="IsHolding"/> just turns false.</summary>
+    public static event System.Action HoldCompleted;
+
     private float holdTimer;
     private GameObject barRoot;
     private RectTransform fillRect;
@@ -89,6 +103,11 @@ public class LraAbortController : MonoBehaviour
 
         if (canAbort && IsComboHeld())
         {
+            if (!IsHolding)
+            {
+                IsHolding = true;
+                HoldStarted?.Invoke();
+            }
             holdTimer += Time.deltaTime;
             ShowBar(holdTimer / holdDuration);
             StartLoop();
@@ -99,6 +118,7 @@ public class LraAbortController : MonoBehaviour
         else
         {
             // Releasing any part of the combo resets the hold from scratch.
+            IsHolding = false;
             holdTimer = 0f;
             HideBar();
             StopLoop();
@@ -147,6 +167,8 @@ public class LraAbortController : MonoBehaviour
 
     void CompleteAbort()
     {
+        IsHolding = false;
+        HoldCompleted?.Invoke();
         holdTimer = 0f;
         HideBar();
         StopLoop();

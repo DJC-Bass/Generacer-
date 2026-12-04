@@ -22,22 +22,30 @@ MonoBehaviour:
   blink: {fileID: 7400000, guid: 065b0e01edcd4ef4597dd93275fd69a4, type: 2}
   blinkIntervalMin: 1
   blinkIntervalMax: 3
-  airborne: {fileID: 0}
+  airborneStart: {fileID: 7400000, guid: cc96267c806cc5b4c9cf1927ec20b64c, type: 2}
+  airborne: {fileID: 7400000, guid: e5ce61830dd70fe4f972b80d237241fd, type: 2}
+  airborneEnd: {fileID: 7400000, guid: cc96267c806cc5b4c9cf1927ec20b64c, type: 2}
   limitBreakTransition: {fileID: 7400000, guid: 35d90c22d8d189f498e5b63524da0334, type: 2}
   limitBreak: {fileID: 7400000, guid: b49a8eb3143c92a47b423af03b3c1f1f, type: 2}
   driftLeftTransition: {fileID: 7400000, guid: ad685bd67becd49478f57c058bfceb5d, type: 2}
   driftLeftHold: {fileID: 7400000, guid: 9ef5828517b8d364ba132aee65c3ed00, type: 2}
   driftRightTransition: {fileID: 7400000, guid: ad685bd67becd49478f57c058bfceb5d, type: 2}
   driftRightHold: {fileID: 7400000, guid: 2c785a5f2cea3bc48a15c622442d46b3, type: 2}
-  turbo:
+  boulderHitStart: {fileID: 0}
+  boulderHitLoop: {fileID: 0}
+  boulderHitEnd: {fileID: 0}
+  turboTransition: {fileID: 7400000, guid: dce5cd763e6f4b540b656742d0c7d583, type: 2}
+  turboLoop: {fileID: 7400000, guid: 23813748852df4d499fbfc411953900a, type: 2}
+  turboEnd: {fileID: 7400000, guid: dce5cd763e6f4b540b656742d0c7d583, type: 2}
+  jump:
     clip: {fileID: 0}
-    duration: 2
-  boulderHit:
-    clip: {fileID: 0}
-    duration: 5
+    duration: 0
   lightningHit:
     clip: {fileID: 0}
     duration: 2
+  droneHit:
+    clip: {fileID: 0}
+    duration: 0
   moneyGet:
     clip: {fileID: 0}
     duration: 0.5

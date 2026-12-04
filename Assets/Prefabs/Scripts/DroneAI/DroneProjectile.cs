@@ -205,7 +205,11 @@ public class DroneProjectile : MonoBehaviour
         prb.AddForce(Vector3.up * 80f, ForceMode.VelocityChange);   // prefab-default pop-up force
 
         var controller = car.GetComponent<CarController>();
-        if (controller != null) controller.ShortenSuspensionRayForPopUp();
+        if (controller != null)
+        {
+            controller.ShortenSuspensionRayForPopUp();
+            controller.NotifyDroneHit();   // the hit landed (past the shield and immunity checks above)
+        }
     }
 
     void HitPlayer(GameObject player)
@@ -234,7 +238,11 @@ public class DroneProjectile : MonoBehaviour
 
         // Briefly shorten the car's suspension ray so the pop-up actually launches it (like a jump).
         var car = player.GetComponent<CarController>();
-        if (car != null) car.ShortenSuspensionRayForPopUp();
+        if (car != null)
+        {
+            car.ShortenSuspensionRayForPopUp();
+            car.NotifyDroneHit();   // the hit landed: the caller has already ruled out the shield and immunity
+        }
     }
 
     /// <summary>True only when the game-over Drone ending is active AND we're in the hub scene — the

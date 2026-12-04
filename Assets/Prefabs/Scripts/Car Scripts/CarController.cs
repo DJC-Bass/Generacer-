@@ -416,6 +416,14 @@ public class CarController : MonoBehaviour
     /// <summary>Raises <see cref="LightningHit"/>. Called by LightningHitDetector.</summary>
     public void NotifyLightningHit() => LightningHit?.Invoke();
 
+    /// <summary>Fired when a drone projectile actually knocks this car (the pop-up and the lost speed): not
+    /// for a shot the Shield blocks, nor one landing inside the immunity window after a previous drone hit.
+    /// Always on the victim's own machine, where that call is made. The driver portrait reacts to it.</summary>
+    public event System.Action DroneHit;
+
+    /// <summary>Raises <see cref="DroneHit"/>. Called by DroneProjectile once a hit has been applied.</summary>
+    public void NotifyDroneHit() => DroneHit?.Invoke();
+
     /// <summary>Fired the moment a Turbo fires (a Turbo was spent and the boost started).</summary>
     public event System.Action TurboActivated;
 

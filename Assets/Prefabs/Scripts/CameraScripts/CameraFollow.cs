@@ -201,6 +201,18 @@ public class CameraFollow : MonoBehaviour
         car != null && listenerBarrierBroken && listenerBarrierCar == car
         && Time.frameCount - listenerBarrierFrame <= 2;
 
+    // Likewise the boulder-hit hold, for the portrait's boulder-hit loop.
+    private static bool listenerHoldActive;
+    private static CarController listenerHoldCar;
+    private static int listenerHoldFrame = -1000;
+
+    /// <summary>True while the camera the player is looking through has stopped following
+    /// <paramref name="car"/>'s rotation after an airborne boulder hit (see Boulder Hit Hold). False once
+    /// it follows again — the hold ran out or the car landed — or once that camera stops reporting.</summary>
+    public static bool BoulderHoldActiveFor(CarController car) =>
+        car != null && listenerHoldActive && listenerHoldCar == car
+        && Time.frameCount - listenerHoldFrame <= 2;
+
     /// <summary>
     /// Fires the same one-shot FOV kick a Turbo activation produces. For external boosts that
     /// bypass CarController's turbo state (e.g. driving through a BoostGate), which the
@@ -255,6 +267,7 @@ public class CameraFollow : MonoBehaviour
         RefreshTargetCache();
 
         UpdateBoulderHitHold();
+        PublishBoulderHitHold();
         UpdateSmoothedRotation();
         UpdateAimAttitude();
         UpdateSwivel();
@@ -416,6 +429,16 @@ public class CameraFollow : MonoBehaviour
             holdTimer = 0f;
             aimRecovering = true;
         }
+    }
+
+    /// <summary>Reports the hold for <see cref="BoulderHoldActiveFor"/> — only from the camera that owns the
+    /// active AudioListener, so the rear camera (which runs too) never speaks for the player's view.</summary>
+    void PublishBoulderHitHold()
+    {
+        if (barrierListener == null || !barrierListener.enabled) return;
+        listenerHoldActive = holdTimer > 0f;
+        listenerHoldCar = targetCar;
+        listenerHoldFrame = Time.frameCount;
     }
 
     /// <summary>
